@@ -8,4 +8,4 @@ Build a terminal assistant that manages a task list. The first three chapters le
 3. [Follow one tool call](chapters/03-follow-one-tool-call.md)
 4. [Connect a real model](chapters/04-connect-a-real-model.md)
 5. [Let it change the list](chapters/05-let-it-change-the-list.md)
-6. Catch a false success · planned
+6. [Catch a false success](chapters/06-catch-a-false-success.md)

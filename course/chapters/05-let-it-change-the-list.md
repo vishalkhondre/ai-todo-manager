@@ -277,6 +277,6 @@ Expect 21 passes and the same three-turn conversation. The block returns you to 
 
 In your practice folder, copy `edit_demo.py` to `edit_fares.py`. In that copy replace every occurrence of `Check train times` with `Check train fares`. Run `uv run --no-sync python edit_fares.py`. Which line first contains the new title? Which turn removes it? You should see both titles after the second turn and only `Book the train` after the third. Keep the original checkpoint for chapter 6.
 
-**Next.** What if the add tool replies “Done” but forgets to store anything? Chapter 6 will use the saved list to catch that mistake.
+**Next.** What if the add tool replies “Done” but forgets to store anything? In [chapter 6](06-catch-a-false-success.md), you’ll use the saved list to catch that mistake.
 
 [Back to the course map](../README.md)
