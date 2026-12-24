@@ -2,6 +2,10 @@
 
 A practical demonstration of Microsoft Semantic Kernel's plugin system, showcasing how to build an AI agent that can manage tasks through natural language interactions.
 
+## Learn to build the agent
+
+[Build Your First AI Agent, Test-First](https://vishalkhondre.github.io/ai-todo-manager/) is the free, step-by-step course for this project. The course map shows which chapters are available. Start with the task list in plain Python, then register your first Semantic Kernel tool. Both opening chapters run without an Azure key.
+
 ## ✨ Features
 
 - **Natural Language Processing**: Chat with the AI using everyday language
