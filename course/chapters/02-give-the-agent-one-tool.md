@@ -13,14 +13,14 @@ Use a Bash terminal on Linux, macOS or Windows with WSL. You need Python 3.12, c
 **Joining here?** From a directory where `one-tool-practice` does not already exist, run:
 
 ```sh
-mkdir one-tool-practice
-cd one-tool-practice
-start=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/c3a14dbf8cfb2d753c421bcbb813888ea85320c2/course/checkpoints/01
-curl -fsSLO "$start/tasks.py"
+mkdir one-tool-practice &&
+cd one-tool-practice &&
+start=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/c3a14dbf8cfb2d753c421bcbb813888ea85320c2/course/checkpoints/01 &&
+curl -fsSLO "$start/tasks.py" &&
 curl -fsSLO "$start/test_tasks.py"
 ```
 
-From either starting point, run:
+If a fresh-start command fails, stop there and resolve it before continuing. From either starting point, run:
 
 ```sh
 python3.12 -m unittest -v test_tasks
@@ -175,11 +175,11 @@ The empty brackets mean the caller supplies no tool arguments. The titles live i
 The [worked checkpoint](https://github.com/vishalkhondre/ai-todo-manager/tree/3fc19f202e1e31de238de36917c8fb64a9900ef4/course/checkpoints/02) contains six files. If your tests differ, compare the plugin name, tool name and registration line first. To recover without overwriting your edits, open a new Bash terminal in a parent directory, choose an unused folder name and run:
 
 ```sh
-mkdir one-tool-recovery
-cd one-tool-recovery
-checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/3fc19f202e1e31de238de36917c8fb64a9900ef4/course/checkpoints/02
 (
   set -e
+  mkdir one-tool-recovery
+  cd one-tool-recovery
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/3fc19f202e1e31de238de36917c8fb64a9900ef4/course/checkpoints/02
   for file in tasks.py test_tasks.py task_tools.py test_task_tools.py pyproject.toml uv.lock; do
     curl -fsSLO "$checkpoint/$file"
   done
