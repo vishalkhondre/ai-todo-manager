@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en" data-course="ai-todo-manager" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catch a false success · Build Your First AI Agent, Test-First</title><meta name="description" content="Check what actually happened when the assistant reports success.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/course.css">
+</head><body class="topic"><a class="skip" href="#content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><img class="brand-mark" src="favicon.svg" width="20" height="20" alt="">Test-First Agents</a>
+<nav class="tabs" aria-label="Sections"><a href="index.html#map">Map</a><a href="index.html#chapters">Chapters</a><a href="https://github.com/vishalkhondre/ai-todo-manager/tree/course/reading">Code</a></nav></div></header>
+<main id="content" class="topic-main"><div class="wrap topic-grid has-side">
+<nav class="sidenav" aria-label="Chapters"><div class="sidenav-inner"><div class="side-title">Course chapters</div><ol class="side-chapters"><li><span class="n">01</span> <a href="01-build-the-task-list.html" data-chapter="01-build-the-task-list">Build the task list</a></li><li><span class="n">02</span> <a href="02-give-the-agent-one-tool.html" data-chapter="02-give-the-agent-one-tool">Give the agent one tool</a></li><li><span class="n">03</span> <a href="03-follow-one-tool-call.html" data-chapter="03-follow-one-tool-call">Follow one tool call</a></li><li><span class="n">04</span> <a href="04-connect-a-real-model.html" data-chapter="04-connect-a-real-model">Connect a real model</a></li><li><span class="n">05</span> <a href="05-let-it-change-the-list.html" data-chapter="05-let-it-change-the-list">Let it change the list</a></li><li><span class="n">06</span> <a href="06-catch-a-false-success.html" data-chapter="06-catch-a-false-success" aria-current="page">Catch a false success</a></li></ol></div></nav>
+<article class="prose" data-chapter="06-catch-a-false-success"><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Test-First Agents</a></nav>
+<div class="chapter-meta"><span>Chapter 6 of 6</span><span>about 30 minutes (estimate)</span></div>
+<h1>Catch a false success</h1><p>You ask the assistant to add “Send the invoice”. It replies “Done”. Later you open the list and the task is missing. Where would you put a test to catch that?</p>
+<p>In chapter 5 you tested <code>AddTask</code> through the kernel. Here you’ll go one step further: send a scripted request through the conversation code, wait for the assistant’s reply, then read the list. You’ll introduce the bug on purpose, watch the new test fail and repair the tool. You can finish the chapter without an Azure key.</p>
+<h2 id="start-with-the-chapter-5-checkpoint">Start with the chapter 5 checkpoint</h2>
+<p>If you’re continuing from chapter 5, open your original practice folder in Bash. If you want a fresh copy, run the following block from a parent directory. Choose an unused folder name. You’ll need curl, uv and Python 3.12 in Bash on Linux, macOS or WSL.</p>
+<pre><code class="language-sh">(
+  set -e
+  mkdir false-success-practice
+  cd false-success-practice
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/ef9ce7ee03a0b6ec937639281bd58e567c5b8cab/course/checkpoints/05
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py edit_tools.py test_edit_tools.py edit_demo.py pyproject.toml uv.lock; do
+    curl -fsSLO &quot;$checkpoint/$file&quot;
+  done
+) &amp;&amp; cd false-success-practice
+</code></pre>
+<p>Run the baseline from your practice folder. Downloading the locked packages the first time needs internet access. The conversation and its tests run offline.</p>
+<pre><code class="language-sh">uv sync --locked --python 3.12 &amp;&amp;
+uv run --no-sync python -m unittest -v
+</code></pre>
+<p>Expect <strong>21 passes</strong>. If this run fails, fix the starting folder before introducing the bug. You’ll add two files and temporarily change one method in <code>edit_tools.py</code>.</p>
+<h2 id="replay-one-add-request">Replay one add request</h2>
+<p>Create <strong>add_conversation.py</strong>. It reuses chapter 5’s <code>exchange</code>, which sends the tool request through the kernel, ties the result to the request ID and copies the result into the assistant’s reply. Passing in the kernel lets the test register the tool with a list it can inspect afterwards.</p>
+<pre><code class="language-python">import asyncio
+import json
+from uuid import uuid4
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory, FunctionCallContent
+
+from edit_demo import exchange
+from edit_tools import register_edits
+from tasks import TaskList
+
+
+async def add_turn(kernel, history, title):
+    call = FunctionCallContent(
+        id=uuid4().hex,
+        name=&quot;Edits-AddTask&quot;,
+        arguments=json.dumps({&quot;title&quot;: title}),
+    )
+    return await exchange(kernel, history, f&quot;Add a task called '{title}'.&quot;, call)
+
+
+async def main():
+    tasks = TaskList()
+    tasks.add(&quot;Buy milk&quot;)
+    kernel = Kernel()
+    register_edits(kernel, tasks)
+    history = ChatHistory()
+    title = &quot;Send the invoice&quot;
+    print(&quot;Before:&quot;, tasks.list_tasks())
+    answer = await add_turn(kernel, history, title)
+    print(&quot;User:&quot;, history.messages[0].content)
+    print(&quot;Assistant:&quot;, answer)
+    print(&quot;After:&quot;, tasks.list_tasks())
+
+
+if __name__ == &quot;__main__&quot;:
+    asyncio.run(main())
+</code></pre>
+<p>The request is scripted so that you can replay the same action after changing one line of the tool. The program prints the reply and the list separately. Each time you launch it, the list starts with one task, “Buy milk”.</p>
+<h2 id="reproduce-the-bug">Reproduce the bug</h2>
+<p>Open <strong>edit_tools.py</strong>. Inside <code>class EditTools</code>, replace only the <code>AddTask</code> decorator and the <code>add_task</code> method beneath it with the block below. Keep its indentation. Leave <code>RemoveTask</code> and <code>register_edits</code> in place. The blank-title check still works, but a valid title now reaches <code>return "Done"</code> without changing the list.</p>
+<pre><code class="language-python">    @kernel_function(name=&quot;AddTask&quot;, description=&quot;Add one task by its title.&quot;)
+    def add_task(self, title: str) -&gt; str:
+        title = title.strip()
+        if not title:
+            return &quot;Give the task a title.&quot;
+        return &quot;Done&quot;
+</code></pre>
+<p>Predict the last line before you run this command.</p>
+<pre><code class="language-sh">uv run --no-sync python add_conversation.py
+</code></pre>
+<pre><code class="language-text">Before: ['Buy milk']
+User: Add a task called 'Send the invoice'.
+Assistant: Done
+After: ['Buy milk']
+</code></pre>
+<p>The tool really ran. Its answer made it all the way back to the user. The clue is in <code>After</code>: it still contains only the milk. A test that just expects the word “Done” would pass here.</p>
+<h2 id="make-the-missing-task-fail-a-test">Make the missing task fail a test</h2>
+<p>Create <strong>test_add_conversation.py</strong>. It keeps a copy of the starting list, sends one add request, and reads the same <code>TaskList</code> that you gave the registered tool. In this project <code>list_tasks()</code> returns a copy, so <code>before</code> keeps its original contents.</p>
+<pre><code class="language-python">import unittest
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory
+
+from add_conversation import add_turn
+from edit_tools import register_edits
+from tasks import TaskList
+
+
+class AddConversationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_add_changes_the_saved_list_once(self):
+        tasks = TaskList()
+        tasks.add(&quot;Buy milk&quot;)
+        before = tasks.list_tasks()
+        kernel = Kernel()
+        register_edits(kernel, tasks)
+
+        title = &quot;Send the invoice&quot;
+        await add_turn(kernel, ChatHistory(), title)
+
+        self.assertEqual(tasks.list_tasks(), before + [title])
+</code></pre>
+<p>Run just this test while the tool is still broken.</p>
+<pre><code class="language-sh">uv run --no-sync python -m unittest -v test_add_conversation.AddConversationTests.test_add_changes_the_saved_list_once
+</code></pre>
+<p>Expect <strong>one failure</strong>. The useful line is <code>AssertionError: Lists differ: ['Buy milk'] != ['Buy milk', 'Send the invoice']</code>. The left side is what the list contains after the conversation. The right side is what one successful add should have left behind. If the test passes already, check that you edited the copy of <code>edit_tools.py</code> in your practice folder. If it reports an import error, check your two new filenames first.</p>
+<p>Why compare the entire list? A check such as <code>title in tasks.list_tasks()</code> would also pass if the tool added the title twice or removed the milk. The comparison checks both the new task and the one you already had. If the tool saved the right title but told the user it failed, this state check would still pass. You would need a separate assertion on the reply to catch that. Chapter 5’s tool-level tests would also flag the broken tool. This test keeps exercising the whole add turn if the way the assistant dispatches a request changes later.</p>
+<h2 id="fix-the-tool-and-replay-the-conversation">Fix the tool and replay the conversation</h2>
+<p>In <strong>edit_tools.py</strong>, replace the same decorator and method with the working chapter 5 version. The write happens before the reply.</p>
+<pre><code class="language-python">    @kernel_function(name=&quot;AddTask&quot;, description=&quot;Add one task by its title.&quot;)
+    def add_task(self, title: str) -&gt; str:
+        title = title.strip()
+        if not title:
+            return &quot;Give the task a title.&quot;
+        self.tasks.add(title)
+        return f&quot;Added: {title}&quot;
+</code></pre>
+<p>Run the focused test again, then the whole suite, then the same conversation.</p>
+<pre><code class="language-sh">uv run --no-sync python -m unittest -v test_add_conversation.AddConversationTests.test_add_changes_the_saved_list_once &amp;&amp;
+uv run --no-sync python -m unittest -v &amp;&amp;
+uv run --no-sync python add_conversation.py
+</code></pre>
+<p>Expect <strong>one pass</strong> from the focused test and <strong>22 passes</strong> from the whole suite. The conversation now prints:</p>
+<pre><code class="language-text">Before: ['Buy milk']
+User: Add a task called 'Send the invoice'.
+Assistant: Added: Send the invoice
+After: ['Buy milk', 'Send the invoice']
+</code></pre>
+<p>The second title is present exactly once. The checkpoint gives you a regression test for this path. The test reads state while the process is running; closing the program still clears this in-memory list.</p>
+<h2 id="checkpoint-and-recovery">Checkpoint and recovery</h2>
+<p>Compare your files with the <a href="https://github.com/vishalkhondre/ai-todo-manager/tree/e8d2c4933bdb7ea7d4d0df959d7dc7b439346aba/course/checkpoints/06">worked chapter 6 checkpoint</a>. If you need to start over, open a terminal in a parent directory and run this block with an unused folder name. Your practice folder stays available for comparison.</p>
+<pre><code class="language-sh">(
+  set -e
+  mkdir false-success-recovery
+  cd false-success-recovery
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/e8d2c4933bdb7ea7d4d0df959d7dc7b439346aba/course/checkpoints/06
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py edit_tools.py test_edit_tools.py edit_demo.py pyproject.toml uv.lock add_conversation.py test_add_conversation.py; do
+    curl -fsSLO &quot;$checkpoint/$file&quot;
+  done
+  uv sync --locked --python 3.12
+  uv run --no-sync python -m unittest -v
+  uv run --no-sync python add_conversation.py
+)
+</code></pre>
+<p>Expect 22 passes and the repaired conversation. The block ends in the parent directory. Use <code>cd false-success-recovery</code> to work in the recovered copy.</p>
+<h2 id="try-it-make-the-tool-save-twice">Try it: make the tool save twice</h2>
+<p>Use a separate recovered copy for this experiment. In <code>edit_tools.py</code>, duplicate the line <code>self.tasks.add(title)</code> inside <code>add_task</code>. Leave the reply alone. Run the focused test again. This time it should show <strong>two</strong> “Send the invoice” entries on the left and <strong>one</strong> on the right. Delete the extra line and rerun the test. It should pass. You’ve now seen the same assertion catch both a missing write and a repeated one.</p>
+<h2 id="finish-the-course">Finish the course</h2>
+<p>You can now trace a task from a user’s request through a registered tool to the list it changes. For another small feature, try renaming a task. Start with two saved titles. Write down exactly what both should be after the rename, then turn that example into a test before adding the tool.</p>
+<p><a href="index.html#map">Back to the course map</a></p>
+<div class="complete"><button class="btn" type="button" id="mark-complete" aria-pressed="false" data-chapter="06-catch-a-false-success"><span>Mark chapter as complete</span></button></div>
+<nav class="prevnext" aria-label="Chapter navigation"><a class="pn" href="05-let-it-change-the-list.html"><span><small>Previous · Chapter 5</small>Let it change the list</span></a><a class="pn" href="index.html#map">Course map</a></nav></article>
+<aside class="onpage" aria-label="On this page"><div class="onpage-inner"><div class="onpage-title">On this page</div><ul><li><a href="#start-with-the-chapter-5-checkpoint">Start with the chapter 5 checkpoint</a></li><li><a href="#replay-one-add-request">Replay one add request</a></li><li><a href="#reproduce-the-bug">Reproduce the bug</a></li><li><a href="#make-the-missing-task-fail-a-test">Make the missing task fail a test</a></li><li><a href="#fix-the-tool-and-replay-the-conversation">Fix the tool and replay the conversation</a></li><li><a href="#checkpoint-and-recovery">Checkpoint and recovery</a></li><li><a href="#try-it-make-the-tool-save-twice">Try it: make the tool save twice</a></li><li><a href="#finish-the-course">Finish the course</a></li></ul></div></aside>
+</div></main>
+<footer class="footer"><div class="footer-inner"><p class="footer-small"><b>Build Your First AI Agent, Test-First</b> · Vishal Khondre</p>
+<label>Appearance <select id="appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></footer>
+<script src="assets/app.js"></script><script src="assets/course.js"></script></body></html>
