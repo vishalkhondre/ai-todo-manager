@@ -192,6 +192,6 @@ Check that all seven tests ran. If curl reports a failed download, fetch the mis
 
 **Try it.** Start a fresh asyncio prompt and repeat the example without the two `tasks.add` lines. Predict the returned text, then run the call. You should see `No tasks yet!`. Close the prompt to discard the experiment; your seven-test starting point stays intact.
 
-**Next.** Chapter 3 will supply a scripted request for ListTasks. You’ll trace it from the request to the registered function and back to the conversation.
+**Next.** [Chapter 3 · Follow one tool call](03-follow-one-tool-call.md) will supply a scripted request for ListTasks. You’ll trace it from the request to the registered function and back to the conversation.
 
 [Back to the course map](../README.md)

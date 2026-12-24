@@ -15,7 +15,7 @@ REPO = "https://github.com/vishalkhondre/ai-todo-manager"
 OUTCOMES = [
     "Add, list and remove tasks with Python and unittest.",
     "Register ListTasks and call it through Semantic Kernel.",
-    "Trace a scripted request from a model to a tool and back.",
+    "Follow a scripted request through a real tool and back to the conversation.",
     "Connect the assistant to Azure OpenAI.",
     "Give the assistant tools that can update tasks.",
     "Check what actually happened when the assistant reports success.",

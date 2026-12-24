@@ -51,17 +51,21 @@ def check(site):
                             for chapter in chapters:
                                 assert page.locator(f'a[href="{chapter.with_suffix(".html").name}"]').count()
                     print(f"Checked homepage, {len(chapters)} chapters and all code blocks at {width}px")
-                first, second = [s.with_suffix(".html").name for s in chapters[:2]]
+                first = chapters[0].with_suffix(".html").name
                 page.goto(base + first)
                 page.locator("#appearance").select_option("dark")
                 mark = page.locator("#mark-complete")
                 mark.focus()
                 page.keyboard.press("Space")
                 expect(mark).to_have_attribute("aria-pressed", "true")
-                page.locator(f'a[href="{second}"]:visible').last.click()
-                expect(page).to_have_url(base + second)
-                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                expect(mark).to_have_attribute("aria-pressed", "false")
+                for chapter in chapters[1:]:
+                    target = chapter.with_suffix(".html").name
+                    page.locator(f'.prevnext a[href="{target}"]').click()
+                    expect(page).to_have_url(base + target)
+                    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                    expect(mark).to_have_attribute("aria-pressed", "false")
+                page.locator('.prevnext a[href="index.html#map"]').click()
+                expect(page.locator("#done-count")).to_have_text("1")
                 page.goto(base + "index.html")
                 expect(page.locator("#done-count")).to_have_text("1")
                 page.goto(base + first)

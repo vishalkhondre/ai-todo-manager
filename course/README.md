@@ -5,7 +5,7 @@ Build a terminal assistant that manages a task list. The first three chapters le
 
 1. [Build the task list](chapters/01-build-the-task-list.md)
 2. [Give the agent one tool](chapters/02-give-the-agent-one-tool.md)
-3. Follow one tool call · planned
+3. [Follow one tool call](chapters/03-follow-one-tool-call.md)
 4. Connect a real model · planned
 5. Let it change the list · planned
 6. Catch a false success · planned

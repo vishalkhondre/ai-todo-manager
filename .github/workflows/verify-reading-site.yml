@@ -1,7 +1,7 @@
 name: Verify course reading site
 on:
   push:
-    branches: [course/reading]
+    branches: [course/reading, course/chapter-3]
     paths: ['course/**', '.github/workflows/verify-reading-site.yml']
   workflow_dispatch:
 permissions:
