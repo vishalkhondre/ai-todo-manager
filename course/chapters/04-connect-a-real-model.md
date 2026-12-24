@@ -4,7 +4,7 @@
 
 In chapter 3 you wrote the assistant’s tool request by hand. Now ask two versions of the same question. Can the model choose the task tool both times and tell you exactly what it returned?
 
-You can write and test the whole conversation offline once the chapter 3 environment is installed. The last exercise sends four chat requests to your Azure OpenAI deployment on a successful run. You’ll need permission to use that deployment and its tool-calling capability. Azure usage charges may apply. Keep keys out of source files, commits, screenshots and shared terminal logs.
+You can finish this chapter without an Azure account or an API key. You’ll run the real task tool and supply the model’s two replies in a test. The optional Azure exercise lets you ask a deployed model the same questions from your own terminal.
 
 ## Start with nine passing tests
 
@@ -268,7 +268,11 @@ uv run --no-sync python -m unittest -v
 
 Expect **14 passing tests**. That confirms how your program responds to the supplied messages. A live run checks whether your actual deployment chooses the tool.
 
-## Run both prompts against Azure
+## Optional exercise · Run both prompts against Azure
+
+The published checkpoint passed all 14 offline tests. The course has no recorded live Azure response. If you’re following along without Azure, skip to [Checkpoint and recovery](#checkpoint-and-recovery).
+
+A successful live run sends four chat requests and may incur Azure charges. Use a deployment you have permission to use. Keep the key in your local terminal and out of source files, commits and logs.
 
 Use the resource endpoint supplied by your Azure administrator, typically `https://YOUR-RESOURCE.openai.azure.com/`, the **deployment name** shown in Azure, and an API key for that resource. The deployment name can differ from the base model name. Use a deployment that supports chat completions with tools. For setup details, see [Azure OpenAI function calling](https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/function-calling).
 
@@ -288,7 +292,7 @@ If your deployment requires a particular API version, export it as `AZURE_OPENAI
 uv run --no-sync python live_turn.py
 ```
 
-For **each** question, look for a tool line reading `Tool: Tasks-ListTasks {} (1 call)` followed by an assistant answer with both numbered titles. The script prints that trace only after the real request, dispatch and final-answer checks succeed. If the first prompt passes and the second fails, the process still exits unsuccessfully. With no Azure access, finish the offline suite and record the live check as outstanding.
+For **each** question, look for a tool line reading `Tool: Tasks-ListTasks {} (1 call)` followed by an assistant answer with both numbered titles. The script prints that trace only after the real request, dispatch and final-answer checks succeed. If the first prompt passes and the second fails, the process still exits unsuccessfully.
 
 If an environment variable is missing, the command names it. If Azure rejects the request, check the endpoint, deployment name, credentials, API version and network without printing your key. A message about the number of calls, arguments or answer means the model returned something the exercise can’t accept. Inspect which check failed before retrying; another live run may incur charges.
 

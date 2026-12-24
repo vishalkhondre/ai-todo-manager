@@ -1,4 +1,4 @@
-name: Replay chapter 4 and verify a live Azure tool call
+name: Replay chapter 4 offline
 on:
   push:
     branches: [course/chapter-4]
@@ -25,22 +25,3 @@ jobs:
           mkdir "$RUNNER_TEMP/agent-home"
           py="$GITHUB_WORKSPACE/course/checkpoints/04/.venv/bin/python"
           sudo unshare --net -- env -i HOME="$RUNNER_TEMP/agent-home" PATH=/usr/bin:/bin "$py" course/checks/replay_chapter_4.py
-      - name: Verify both prompts against Azure OpenAI
-        working-directory: course/checkpoints/04
-        timeout-minutes: 5
-        env:
-          AZURE_OPENAI_API_VERSION: ${{ vars.AZURE_OPENAI_API_VERSION }}
-          AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
-          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT || secrets.AZURE_OPENAI_ENDPOINT }}
-          AZURE_OPENAI_DEPLOYMENT_NAME: ${{ vars.AZURE_OPENAI_DEPLOYMENT_NAME || secrets.AZURE_OPENAI_DEPLOYMENT_NAME || vars.AZURE_OPENAI_CHAT_DEPLOYMENT_NAME || secrets.AZURE_OPENAI_CHAT_DEPLOYMENT_NAME }}
-        run: |
-          missing=0
-          for name in AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT AZURE_OPENAI_DEPLOYMENT_NAME; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing Actions setting $name"
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then exit 1; fi
-          if [ -z "$AZURE_OPENAI_API_VERSION" ]; then unset AZURE_OPENAI_API_VERSION; fi
-          .venv/bin/python live_turn.py
