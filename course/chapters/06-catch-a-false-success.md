@@ -1,6 +1,6 @@
 # Chapter 6 · Catch a false success
 
-**Build Your First AI Agent, Test-First · 6 of 6 · about 30 minutes (estimate)**
+**Build Your First AI Agent, Test-First · 6 of 6 · about 45 minutes (estimate)**
 
 You ask the assistant to add “Send the invoice”. It replies “Done”. Later you open the list and the task is missing. Where would you put a test to catch that?
 
@@ -17,7 +17,7 @@ If you’re continuing from chapter 5, open your original practice folder in Bas
   cd false-success-practice
   checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/ef9ce7ee03a0b6ec937639281bd58e567c5b8cab/course/checkpoints/05
   for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py edit_tools.py test_edit_tools.py edit_demo.py pyproject.toml uv.lock; do
-    curl -fsSLO "$checkpoint/$file"
+    curl --retry 3 -fsSLO "$checkpoint/$file"
   done
 ) && cd false-success-practice
 ```
@@ -29,7 +29,7 @@ uv sync --locked --python 3.12 &&
 uv run --no-sync python -m unittest -v
 ```
 
-Expect **21 passes**. If this run fails, fix the starting folder before introducing the bug. You’ll add two files and temporarily change one method in `edit_tools.py`.
+Expect **21 passes**. If this run fails, fix the starting folder before introducing the bug. First you’ll add two files and temporarily change one method in `edit_tools.py`. At the end you’ll add a terminal prompt and its tests.
 
 ## Replay one add request
 
@@ -177,18 +177,152 @@ After: ['Buy milk', 'Send the invoice']
 
 The second title is present exactly once. The checkpoint gives you a regression test for this path. The test reads state while the process is running; closing the program still clears this in-memory list.
 
+## Use all three tools in one terminal session
+
+So far each demo has supplied its own questions and started with its own list. Now keep one list open and choose what happens to it. You’ll type `show`, `add TITLE` or `remove TITLE`. Python uses the first word to select the tool. The optional Azure example in chapter 4 is where a model makes that choice.
+
+Create **test_terminal.py**. The first test adds two tasks, asks to remove an ambiguous one, then specifies which one to remove. It reads the remaining title through the registered list tool and checks the underlying list. The second test tries an incomplete command.
+
+```python
+import unittest
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory
+
+from edit_tools import register_edits
+from task_tools import register_tools
+from tasks import TaskList
+from terminal import HELP, handle_command
+
+
+class TerminalTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tasks = TaskList()
+        self.kernel = Kernel()
+        register_tools(self.kernel, self.tasks)
+        register_edits(self.kernel, self.tasks)
+        self.history = ChatHistory()
+
+    async def enter(self, line):
+        return await handle_command(self.kernel, self.history, line)
+
+    async def test_commands_share_one_list(self):
+        await self.enter("add Book the train")
+        await self.enter("add Check train times")
+        self.assertEqual(await self.enter("show"), "1. Book the train\n2. Check train times")
+
+        self.assertIn("Which task?", await self.enter("remove train"))
+        self.assertEqual(self.tasks.list_tasks(), ["Book the train", "Check train times"])
+        await self.enter("remove Check train times")
+        self.assertEqual(await self.enter("show"), "1. Book the train")
+        self.assertEqual(self.tasks.list_tasks(), ["Book the train"])
+
+    async def test_incomplete_command_preserves_tasks(self):
+        self.tasks.add("Buy milk")
+        self.assertEqual(await self.enter("remove"), HELP)
+        self.assertEqual(self.tasks.list_tasks(), ["Buy milk"])
+```
+
+Run `uv run --no-sync python -m unittest -v test_terminal` now. Expect an import error naming `terminal`: you have written its first caller and the module doesn’t exist yet.
+
+Create **terminal.py** alongside the tests. Register both plugins against the same `TaskList`. If they receive different lists, the add can succeed and the next `show` will still be empty. Each command goes through the same `exchange` you tested above.
+
+```python
+import asyncio
+import json
+from uuid import uuid4
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory, FunctionCallContent
+
+from edit_demo import exchange
+from edit_tools import register_edits
+from task_tools import register_tools
+from tasks import TaskList
+
+
+HELP = "Commands: show, add TITLE, remove TITLE, quit"
+
+
+async def handle_command(kernel, history, line):
+    parts = line.strip().split(maxsplit=1)
+    if not parts:
+        return HELP
+    command = parts[0].lower()
+    value = parts[1] if len(parts) == 2 else ""
+    if command == "show" and not value:
+        name, arguments = "Tasks-ListTasks", {}
+    elif command == "add" and value:
+        name, arguments = "Edits-AddTask", {"title": value}
+    elif command == "remove" and value:
+        name, arguments = "Edits-RemoveTask", {"query": value}
+    else:
+        return HELP
+    call = FunctionCallContent(id=uuid4().hex, name=name, arguments=json.dumps(arguments))
+    return await exchange(kernel, history, line, call)
+
+
+async def main():
+    tasks = TaskList()
+    kernel = Kernel()
+    register_tools(kernel, tasks)
+    register_edits(kernel, tasks)
+    history = ChatHistory()
+    print(HELP)
+    while True:
+        try:
+            line = input("> ")
+        except EOFError:
+            break
+        if line.strip().lower() == "quit":
+            break
+        print(await handle_command(kernel, history, line))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Run the tests, then start the prompt.
+
+```sh
+uv run --no-sync python -m unittest -v &&
+uv run --no-sync python terminal.py
+```
+
+Expect **24 passes**. At the prompt, type the words after each `>` below. After the tool asks which task you mean, use `remove` again with the full title. Type `quit` to return to your shell.
+
+```text
+Commands: show, add TITLE, remove TITLE, quit
+> add Book the train
+Added: Book the train
+> add Check train times
+Added: Check train times
+> remove train
+Which task? Give its full title:
+Book the train
+Check train times
+> remove Check train times
+Removed: Check train times
+> show
+1. Book the train
+> quit
+```
+
+Try your own titles before quitting. Each new session starts with an empty list.
+
 ## Checkpoint and recovery
 
-Compare your files with the [worked chapter 6 checkpoint](https://github.com/vishalkhondre/ai-todo-manager/tree/e8d2c4933bdb7ea7d4d0df959d7dc7b439346aba/course/checkpoints/06). If you need to start over, open a terminal in a parent directory and run this block with an unused folder name. Your practice folder stays available for comparison.
+Compare your files with the [worked chapter 6 checkpoint](https://github.com/vishalkhondre/ai-todo-manager/tree/0c74bc73274151f02199196bcb4b2813455edaa5/course/checkpoints/06). If you need to start over, open a terminal in a parent directory and run this block with an unused folder name. Your practice folder stays available for comparison.
 
 ```sh
 (
   set -e
   mkdir false-success-recovery
   cd false-success-recovery
-  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/e8d2c4933bdb7ea7d4d0df959d7dc7b439346aba/course/checkpoints/06
-  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py edit_tools.py test_edit_tools.py edit_demo.py pyproject.toml uv.lock add_conversation.py test_add_conversation.py; do
-    curl -fsSLO "$checkpoint/$file"
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/0c74bc73274151f02199196bcb4b2813455edaa5/course/checkpoints/06
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py edit_tools.py test_edit_tools.py edit_demo.py pyproject.toml uv.lock add_conversation.py test_add_conversation.py terminal.py test_terminal.py; do
+    curl --retry 3 -fsSLO "$checkpoint/$file"
   done
   uv sync --locked --python 3.12
   uv run --no-sync python -m unittest -v
@@ -196,7 +330,9 @@ Compare your files with the [worked chapter 6 checkpoint](https://github.com/vis
 )
 ```
 
-Expect 22 passes and the repaired conversation. The block ends in the parent directory. Use `cd false-success-recovery` to work in the recovered copy.
+If GitHub returns HTTP 429, it is limiting downloads. If the retries run out, wait before trying again. Open the recovery folder, set `checkpoint` to the same URL, then rerun the download loop starting with the failed filename and the names that follow it. That replaces any incomplete file. Run the three `uv` commands once the downloads finish.
+
+Expect 24 passes and the repaired conversation. The block ends in the parent directory. Use `cd false-success-recovery` to work in the recovered copy.
 
 ## Try it: make the tool save twice
 
@@ -204,6 +340,6 @@ Use a separate recovered copy for this experiment. In `edit_tools.py`, duplicate
 
 ## Finish the course
 
-You can now trace a task from a user’s request through a registered tool to the list it changes. For another small feature, try renaming a task. Start with two saved titles. Write down exactly what both should be after the rename, then turn that example into a test before adding the tool.
+You can now show, add and remove tasks in one terminal session. You’ve also seen how to check a change independently when a tool reports success. For another small feature, try renaming a task. Start with two saved titles. Write down exactly what both should be after the rename, then turn that example into a test before adding the tool.
 
 [Back to the course map](../README.md)

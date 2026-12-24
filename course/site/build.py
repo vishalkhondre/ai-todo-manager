@@ -16,7 +16,7 @@ OUTCOMES = [
     "Add, list and remove tasks with Python and unittest.",
     "Register ListTasks and call it through Semantic Kernel.",
     "Follow a scripted request through a real tool and back to the conversation.",
-    "Connect the assistant to Azure OpenAI.",
+    "Test the Azure connector and optionally try a live model.",
     "Give the assistant tools that can update tasks.",
     "Check what actually happened when the assistant reports success.",
 ]
@@ -53,7 +53,7 @@ def frame(title, description, main, topic=False):
 </head><body class="{'topic' if topic else 'home'}"><a class="skip" href="#content">Skip to content</a>
 {'<div class="progress" aria-hidden="true"><span></span></div>' if topic else ''}
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html">{brand}Test-First Agents</a>
-<nav class="tabs" aria-label="Sections"><a href="index.html#map">Map</a><a href="index.html#chapters">Chapters</a><a href="{REPO}/tree/course/reading">Code</a></nav></div></header>
+<nav class="tabs" aria-label="Sections"><a href="index.html#map">Map</a><a href="index.html#chapters">Chapters</a><a href="{REPO}/tree/course/reading/course/checkpoints">Checkpoints</a></nav></div></header>
 {main}
 <footer class="footer"><div class="footer-inner"><p class="footer-small"><b>{TITLE}</b> · Vishal Khondre</p>
 <label>Appearance <select id="appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></footer>
@@ -70,7 +70,7 @@ def chapter_link(chapter, current=None):
 
 def home(chapters):
     bands = []
-    for first, label, color in [(0, "Build and test locally", "#D29A3A"), (3, "Work with a model", "#4C66E6")]:
+    for first, label, color in [(0, "Build and test locally", "#D29A3A"), (3, "Connect a model and change tasks", "#4C66E6")]:
         items = ''.join(f'<li><span class="n">{n:02}</span>{chapter_link(chapters[n-1])}<span class="what">{escape(OUTCOMES[n-1])}</span></li>'
                         for n, _, _ in chapters[first:first+3])
         bands.append(f'<div class="cat-band" style="--c:{color}"><h3>{label}</h3><ol class="route" start="{first+1}">{items}</ol></div>')
@@ -78,10 +78,10 @@ def home(chapters):
     return frame(TITLE, OUTCOMES[0], f'''<main id="content"><div class="wrap">
 <section class="hero"><span class="kicker"><span class="dot"></span>Python · Semantic Kernel</span>
 <h1>Build Your First AI Agent, <span class="grad">Test-First</span></h1>
-<p class="lede">Build a terminal assistant that manages your task list. Start with plain Python. Give the assistant one tool, then follow what happens when a model asks to use it.</p>
+<p class="lede">Build a task list in Python, turn its functions into tools, and run them from one terminal prompt. You’ll test what was saved when a tool says “Done”.</p>
 <div class="hero-actions"><a class="btn primary" href="{chapters[0][2].stem}.html">Start with chapter 1</a><a class="btn" href="#map">Explore the course map</a></div>
 <div class="stats"><div class="stat"><b>{ready} of {len(chapters)}</b><span>chapters available</span></div><div class="stat"><b id="done-count">0</b><span>chapters completed in this browser</span></div></div></section>
-<section id="map" class="section"><div class="section-head"><h2>The course map</h2><p>The first three chapters use local tests and a scripted model response. Chapter 4 introduces Azure OpenAI.</p></div>
+<section id="map" class="section"><div class="section-head"><h2>The course map</h2><p>You can finish all six chapters without an Azure key. Use Python 3.12 and a text editor. From chapter 2 you’ll also need Bash, curl and uv. Setup downloads the packages. The tests run offline.</p></div>
 <div id="chapters">{''.join(bands)}</div></section></div></main>''')
 
 

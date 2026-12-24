@@ -1,6 +1,6 @@
 # Build Your First AI Agent, Test-First
 
-Build a terminal assistant that manages a task list. The first three chapters lead up to an offline tool call. Azure OpenAI comes in chapter 4.
+Build a task list, expose its functions as tools and run them in one terminal session with `show`, `add` and `remove`. The six chapters use local tests and scripted tool requests. Chapter 4 also offers an optional live Azure exercise.
 [Read the course on GitHub Pages](https://vishalkhondre.github.io/ai-todo-manager/)
 
 1. [Build the task list](chapters/01-build-the-task-list.md)

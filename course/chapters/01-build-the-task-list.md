@@ -2,11 +2,11 @@
 
 **Build Your First AI Agent, Test-First · 1 of 6 · about 30 minutes (estimate)**
 
-Soon you’ll be able to tell an assistant “Remove the first task.” Before a model chooses which function to call, we need a function we trust. Today you’ll build that function and prove what happened to the list.
+Before an assistant can remove a task, the list needs a reliable way to remove one entry. You’ll build that operation and test what happens to the remaining tasks.
 
 A task list shows **1. Buy bread** and **2. Call Sam**. You finish buying bread and remove number 1. Which number should “Call Sam” have now? We’ll build the part of the program that answers that question. Later code can use it without knowing how Python stores the tasks.
 
-You’ll need a text editor, a terminal and Python 3.12. Once Python is installed, the exercise works offline using its built-in test runner. On Windows, use `py -3.12` wherever the examples say `python3.12`.
+You’ll need a text editor, a terminal and Python 3.12. Once Python is installed, the exercise works offline using its built-in test runner. On Windows, start in a WSL Bash terminal with Python 3.12 installed there if you plan to follow the whole course. For this chapter alone, you can also use native Windows and replace `python3.12` with `py -3.12`.
 
 ## Start with an empty folder
 

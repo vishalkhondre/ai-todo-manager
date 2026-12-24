@@ -44,6 +44,7 @@ async def respond(self, request):
         finish = 'tool_calls'
     else:
         assert len(requests) == 2
+        assert not body.get('tools') and body.get('tool_choice') in (None, 'none'), body
         tool = next(m for m in body['messages'] if m['role'] == 'tool')
         assert tool['tool_call_id'] == 'review-42' and 'Read the agenda' in tool['content'], tool
         message = dict(role='assistant', content='1. Read the agenda')
@@ -64,6 +65,22 @@ async def test():
     assert len(requests) == 2 and tasks.reads == 1
     assert answer == '1. Read the agenda'
 asyncio.run(test())
+"""
+
+
+OFFLINE_DEMO = r"""
+import asyncio
+from unittest.mock import AsyncMock, patch
+from live_turn import main, PROMPTS
+from test_live_turn import requested, message
+
+service = AsyncMock()
+answers = []
+for prompt in PROMPTS:
+    answers.extend([requested(), message("1. Book the train\n2. Collect the parcel")])
+service.get_chat_message_content.side_effect = answers
+with patch("live_turn.make_service", return_value=service):
+    asyncio.run(main())
 """
 
 
@@ -91,6 +108,10 @@ def replay(root):
     status, output = execute(folder, "runpy.run_module('live_turn', run_name='__main__')")
     if status == 0 or "AZURE_OPENAI_ENDPOINT" not in output or "Assistant:" in output:
         raise RuntimeError(f"Unconfigured live run did not fail clearly: {output}")
+    status, output = execute(folder, OFFLINE_DEMO)
+    traces = re.findall(r"^```text\n(.*?)^```$", text, re.S | re.M)
+    if status or traces != [output]:
+        raise ValueError("The offline conversation differs from the recorded trace.")
     status, output = execute(folder, WIRE_CHECK)
     if status:
         raise RuntimeError(output)

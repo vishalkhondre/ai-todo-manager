@@ -268,6 +268,21 @@ uv run --no-sync python -m unittest -v
 
 Expect **14 passing tests**. That confirms how your program responds to the supplied messages. A live run checks whether your actual deployment chooses the tool.
 
+## Read the offline replay
+
+Here is a recorded run of `main()` with the two model replies for each question supplied by the test fixture. The kernel ran `ListTasks` against the saved list; the final assistant text came from the fixture. No prompt went to Azure.
+
+```text
+User: What's on my task list?
+Tool: Tasks-ListTasks {} (1 call)
+Assistant: 1. Book the train
+2. Collect the parcel
+User: Remind me what I still need to do.
+Tool: Tasks-ListTasks {} (1 call)
+Assistant: 1. Book the train
+2. Collect the parcel
+```
+
 ## Optional exercise · Run both prompts against Azure
 
 The published checkpoint passed all 14 offline tests. The course has no recorded live Azure response. If you’re following along without Azure, skip to [Checkpoint and recovery](#checkpoint-and-recovery).

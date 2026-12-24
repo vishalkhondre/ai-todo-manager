@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import shutil
 from threading import Thread
+from html.parser import HTMLParser
+from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -18,7 +20,40 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+class PageLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.add(attrs["id"])
+        for key in ("href", "src"):
+            if attrs.get(key):
+                self.targets.append(attrs[key])
+
+
+def check_local_links(site):
+    pages = {}
+    for path in site.glob("*.html"):
+        links = PageLinks()
+        links.feed(path.read_text(encoding="utf-8"))
+        pages[path.resolve()] = links
+    for path, links in pages.items():
+        for link in links.targets:
+            target = urlsplit(link)
+            if target.scheme or target.netloc:
+                continue
+            destination = (path.parent / unquote(target.path)).resolve() if target.path else path
+            assert destination.is_file(), (path.name, link)
+            if target.fragment and destination in pages:
+                assert unquote(target.fragment) in pages[destination].ids, (path.name, link)
+
+
 def check(site):
+    check_local_links(site)
     chapters = sorted((COURSE / "chapters").glob("*.md"))
     assert len(chapters) >= 2
     for chapter in chapters:

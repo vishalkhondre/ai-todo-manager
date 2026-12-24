@@ -174,7 +174,7 @@ if __name__ == "__main__":
 
 `run_turn` reads the plugin name, function name and arguments from the request. `await kernel.invoke(...)` runs the registered tool. The SDK’s result constructor takes that same request and its real result, so the tool message keeps the original ID. Only then does the script construct the assistant’s final message from `reply.result`.
 
-The sample supplies the assistant’s request and formats its closing sentence in Python. No model has interpreted the question. Chapter 4 will introduce a real model. Each call to `run_turn` here starts a fresh history for one question.
+The sample supplies the assistant’s request and formats its closing sentence in Python. No model has interpreted the question. Chapter 4 uses these same messages to test an Azure connector offline. Each call to `run_turn` here starts a fresh history for one question.
 
 ```sh
 uv run --no-sync python -m unittest -v
@@ -220,6 +220,6 @@ Expect nine passes. When the block finishes, your shell is back in the parent di
 
 In a separate copy of the practice folder, change `id="list-1"` in `main` to `id="list-2"` and replace “Collect the parcel” with a task of your own. Run the script again. Both bracketed IDs should change together. Both the tool output and the final message should show your title. Return to the original nine-test folder before starting the next chapter.
 
-**Next.** [Chapter 4 · Connect a real model](04-connect-a-real-model.md) will connect a real model. Keep this offline trace as a reference for what should happen after a model requests a tool.
+**Next.** [Chapter 4 · Connect a real model](04-connect-a-real-model.md) uses the Azure connector and includes an optional live call. Keep this offline trace as a reference for what should happen after a model requests a tool.
 
 [Back to the course map](../README.md)

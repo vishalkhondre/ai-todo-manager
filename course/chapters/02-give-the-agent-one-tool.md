@@ -30,8 +30,8 @@ Expect five passing tests. Next download the two dependency files into this same
 
 ```sh
 checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/3fc19f202e1e31de238de36917c8fb64a9900ef4/course/checkpoints/02
-curl -fsSLO "$checkpoint/pyproject.toml"
-curl -fsSLO "$checkpoint/uv.lock"
+curl -fsSLO "$checkpoint/pyproject.toml" &&
+curl -fsSLO "$checkpoint/uv.lock" &&
 uv sync --locked --python 3.12
 ```
 
