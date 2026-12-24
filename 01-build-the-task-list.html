@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en" data-course="ai-todo-manager" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build the task list · Build Your First AI Agent, Test-First</title><meta name="description" content="Add, list and remove tasks with Python and unittest.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/course.css">
+</head><body class="topic"><a class="skip" href="#content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><img class="brand-mark" src="favicon.svg" width="20" height="20" alt="">Test-First Agents</a>
+<nav class="tabs" aria-label="Sections"><a href="index.html#map">Map</a><a href="index.html#chapters">Chapters</a><a href="https://github.com/vishalkhondre/ai-todo-manager/tree/course/reading">Code</a></nav></div></header>
+<main id="content" class="topic-main"><div class="wrap topic-grid has-side">
+<nav class="sidenav" aria-label="Chapters"><div class="sidenav-inner"><div class="side-title">Course chapters</div><ol class="side-chapters"><li><span class="n">01</span> <a href="01-build-the-task-list.html" data-chapter="01-build-the-task-list" aria-current="page">Build the task list</a></li><li><span class="n">02</span> <a href="02-give-the-agent-one-tool.html" data-chapter="02-give-the-agent-one-tool">Give the agent one tool</a></li><li><span class="n">03</span> <span class="planned">Follow one tool call · Planned</span></li><li><span class="n">04</span> <span class="planned">Connect a real model · Planned</span></li><li><span class="n">05</span> <span class="planned">Let it change the list · Planned</span></li><li><span class="n">06</span> <span class="planned">Catch a false success · Planned</span></li></ol></div></nav>
+<article class="prose" data-chapter="01-build-the-task-list"><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Test-First Agents</a></nav>
+<div class="chapter-meta"><span>Chapter 1 of 6</span><span>about 30 minutes (estimate)</span></div>
+<h1>Build the task list</h1><p>Soon you’ll be able to tell an assistant “Remove the first task.” Before a model chooses which function to call, we need a function we trust. Today you’ll build that function and prove what happened to the list.</p>
+<p>A task list shows <strong>1. Buy bread</strong> and <strong>2. Call Sam</strong>. You finish buying bread and remove number 1. Which number should “Call Sam” have now? We’ll build the part of the program that answers that question. Later code can use it without knowing how Python stores the tasks.</p>
+<p>You’ll need a text editor, a terminal and Python 3.12. Once Python is installed, the exercise works offline using its built-in test runner. On Windows, use <code>py -3.12</code> wherever the examples say <code>python3.12</code>.</p>
+<h2 id="start-with-an-empty-folder">Start with an empty folder</h2>
+<p>Run these commands from a directory where <code>task-list-practice</code> doesn’t exist. If you already have a folder by that name, choose a new name. Keep both Python files together and run all tests from inside this folder.</p>
+<pre><code class="language-sh">python3.12 --version
+mkdir task-list-practice
+cd task-list-practice
+</code></pre>
+<h2 id="add-a-task-and-read-the-list">Add a task and read the list</h2>
+<p>Write the test first. Create <strong>test_tasks.py</strong> with this entire block.</p>
+<pre><code class="language-python">import unittest
+
+from tasks import TaskList
+
+
+class TaskListTests(unittest.TestCase):
+    def test_add_then_list_in_order(self):
+        tasks = TaskList()
+        tasks.add(&quot;Buy bread&quot;)
+        tasks.add(&quot;Call Sam&quot;)
+        self.assertEqual(tasks.list_tasks(), [&quot;Buy bread&quot;, &quot;Call Sam&quot;])
+</code></pre>
+<p>Create <strong>tasks.py</strong> with this starting interface. The two methods let the test reach its assertion before we decide how to store anything.</p>
+<pre><code class="language-python">class TaskList:
+    def add(self, title):
+        pass
+
+    def list_tasks(self):
+        return []
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Look for one failure. The test expected two titles and received an empty list. An import error means Python couldn’t load your files. Check the filenames and working directory before continuing.</p>
+<p>Replace all of <strong>tasks.py</strong> with the following.</p>
+<pre><code class="language-python">class TaskList:
+    def __init__(self):
+        self._titles = []
+
+    def add(self, title):
+        self._titles.append(title)
+
+    def list_tasks(self):
+        return self._titles
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Expect one passing test. Each call to <code>add</code> appends a title. Appending preserves the order in which you entered the tasks.</p>
+<h2 id="let-callers-read-the-list-safely">Let callers read the list safely</h2>
+<p>Imagine another part of the program clears its copy of the list after displaying it. Should that erase the tasks? Append these two methods at the end of <strong>test_tasks.py</strong>, inside <code>TaskListTests</code>. Keep the four spaces before each <code>def</code>. Leave one blank line between methods.</p>
+<pre><code class="language-python">    def test_lists_start_empty_and_are_independent(self):
+        first = TaskList()
+        first.add(&quot;Buy bread&quot;)
+        second = TaskList()
+        self.assertEqual(second.list_tasks(), [])
+
+    def test_listing_returns_a_copy(self):
+        tasks = TaskList()
+        tasks.add(&quot;Buy bread&quot;)
+        view = tasks.list_tasks()
+        view.clear()
+        self.assertEqual(tasks.list_tasks(), [&quot;Buy bread&quot;])
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Expect three tests to run with one failure. Each task list already has its own storage, but <code>view.clear()</code> emptied the original list. In <strong>tasks.py</strong>, replace only the <code>list_tasks</code> method with this version.</p>
+<pre><code class="language-python">    def list_tasks(self):
+        return self._titles.copy()
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Expect three passes. The caller can now change the returned list without changing the stored titles.</p>
+<h2 id="remove-a-task-by-its-displayed-number">Remove a task by its displayed number</h2>
+<p>Append this method inside <code>TaskListTests</code> in <strong>test_tasks.py</strong>.</p>
+<pre><code class="language-python">    def test_remove_by_displayed_number(self):
+        tasks = TaskList()
+        tasks.add(&quot;Buy bread&quot;)
+        tasks.add(&quot;Call Sam&quot;)
+        self.assertEqual(tasks.remove(1), &quot;Buy bread&quot;)
+        self.assertEqual(tasks.list_tasks(), [&quot;Call Sam&quot;])
+        self.assertEqual(tasks.remove(1), &quot;Call Sam&quot;)
+        self.assertEqual(tasks.list_tasks(), [])
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Expect one error among four tests. The error names the missing <code>remove</code> method. Append that method inside <code>TaskList</code> in <strong>tasks.py</strong>.</p>
+<pre><code class="language-python">    def remove(self, number):
+        return self._titles.pop(number - 1)
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Expect four passes. Python lists start at position zero, so displayed number 1 becomes index 0. The <code>pop</code> method removes that element and returns its title. The next task moves up immediately.</p>
+<h2 id="protect-the-list-when-the-number-is-invalid">Protect the list when the number is invalid</h2>
+<p>Append this method inside <code>TaskListTests</code> in <strong>test_tasks.py</strong>. Each example starts with the same two tasks.</p>
+<pre><code class="language-python">    def test_invalid_number_preserves_tasks(self):
+        for number in (0, -1, 3):
+            with self.subTest(number=number):
+                tasks = TaskList()
+                tasks.add(&quot;Buy bread&quot;)
+                tasks.add(&quot;Call Sam&quot;)
+                with self.assertRaises(IndexError):
+                    tasks.remove(number)
+                self.assertEqual(tasks.list_tasks(), [&quot;Buy bread&quot;, &quot;Call Sam&quot;])
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Five tests run. The cases for 0 and −1 fail because Python accepts negative indexes and removes a task from the end. Number 3 already raises an error. Move the bounds check ahead of the removal so a bad number cannot change the list. Replace only <code>remove</code> in <strong>tasks.py</strong>.</p>
+<pre><code class="language-python">    def remove(self, number):
+        if not 1 &lt;= number &lt;= len(self._titles):
+            raise IndexError(&quot;Task number out of range&quot;)
+        return self._titles.pop(number - 1)
+</code></pre>
+<pre><code class="language-sh">python3.12 -m unittest -v test_tasks
+</code></pre>
+<p>Expect <code>Ran 5 tests</code> and <code>OK</code>. We’ve defined what happens for integer positions. Reading text typed by a user will be a separate job.</p>
+<h2 id="checkpoint-and-recovery">Checkpoint and recovery</h2>
+<p>Open the <a href="https://github.com/vishalkhondre/ai-todo-manager/tree/c3a14dbf8cfb2d753c421bcbb813888ea85320c2/course/checkpoints/01">two worked files at this chapter’s fixed checkpoint</a>. Compare each file with its namesake in your practice folder. If you’re offline, use a previously downloaded copy.</p>
+<p>To recover, keep your practice folder and copy the two checkpoint files together into a <strong>new</strong> folder. Open a terminal in that new folder and run the test command above. Five passing tests give you a working place to continue. You can still compare it with your first attempt.</p>
+<h2 id="try-it">Try it</h2>
+<p>Make a separate copy of your practice folder for this exercise. Return to the original five-test folder before starting chapter 2.</p>
+<p>Add a test that stores the same title twice, removes number 2 and checks that one copy remains. This should already pass. For a second example, try removing number 1 from an empty list. What exception do you expect, and what should a later call to <code>list_tasks()</code> return?</p>
+<h2 id="next">Next</h2>
+<p>Keep <code>tasks.py</code> and <code>test_tasks.py</code> together. Chapter 2 can build on the same three operations. When another part of the program asks to remove a task, the list already knows how to handle the number.</p>
+<p><a href="02-give-the-agent-one-tool.html">Continue to chapter 2 · Give the agent one tool</a></p>
+<div class="complete"><button class="btn" type="button" id="mark-complete" aria-pressed="false" data-chapter="01-build-the-task-list"><span>Mark chapter as complete</span></button></div>
+<nav class="prevnext" aria-label="Chapter navigation"><a class="pn" href="index.html#map">Course map</a><a class="pn" href="02-give-the-agent-one-tool.html"><span><small>Next · Chapter 2</small>Give the agent one tool</span></a></nav></article>
+<aside class="onpage" aria-label="On this page"><div class="onpage-inner"><div class="onpage-title">On this page</div><ul><li><a href="#start-with-an-empty-folder">Start with an empty folder</a></li><li><a href="#add-a-task-and-read-the-list">Add a task and read the list</a></li><li><a href="#let-callers-read-the-list-safely">Let callers read the list safely</a></li><li><a href="#remove-a-task-by-its-displayed-number">Remove a task by its displayed number</a></li><li><a href="#protect-the-list-when-the-number-is-invalid">Protect the list when the number is invalid</a></li><li><a href="#checkpoint-and-recovery">Checkpoint and recovery</a></li><li><a href="#try-it">Try it</a></li><li><a href="#next">Next</a></li></ul></div></aside>
+</div></main>
+<footer class="footer"><div class="footer-inner"><p class="footer-small"><b>Build Your First AI Agent, Test-First</b> · Vishal Khondre</p>
+<label>Appearance <select id="appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></footer>
+<script src="assets/app.js"></script><script src="assets/course.js"></script></body></html>
