@@ -220,6 +220,6 @@ Expect nine passes. When the block finishes, your shell is back in the parent di
 
 In a separate copy of the practice folder, change `id="list-1"` in `main` to `id="list-2"` and replace “Collect the parcel” with a task of your own. Run the script again. Both bracketed IDs should change together. Both the tool output and the final message should show your title. Return to the original nine-test folder before starting the next chapter.
 
-**Next.** Chapter 4 will connect a real model. Keep this offline trace as a reference for what should happen after a model requests a tool.
+**Next.** [Chapter 4 · Connect a real model](04-connect-a-real-model.md) will connect a real model. Keep this offline trace as a reference for what should happen after a model requests a tool.
 
 [Back to the course map](../README.md)
