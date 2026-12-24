@@ -320,6 +320,6 @@ Expect 14 passes. The subshell leaves you in the parent directory. To continue i
 
 In a separate copy, change the alternative title in `test_changed_list_rejects_a_stale_answer` and its expected answer. Run that test alone. The stale answer should still be rejected, and the new answer should still pass. This experiment uses the local kernel and sends no live requests. Keep the original 14-test folder for chapter 5.
 
-**Next.** The assistant can read the list. Chapter 5 will give it a way to change it.
+**Next.** The assistant can read the list. In [chapter 5](05-let-it-change-the-list.md), you’ll add and remove tasks.
 
 [Back to the course map](../README.md)
