@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en" data-course="ai-todo-manager" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Let it change the list · Build Your First AI Agent, Test-First</title><meta name="description" content="Give the assistant tools that can update tasks.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/course.css">
+</head><body class="topic"><a class="skip" href="#content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><img class="brand-mark" src="favicon.svg" width="20" height="20" alt="">Test-First Agents</a>
+<nav class="tabs" aria-label="Sections"><a href="index.html#map">Map</a><a href="index.html#chapters">Chapters</a><a href="https://github.com/vishalkhondre/ai-todo-manager/tree/course/reading">Code</a></nav></div></header>
+<main id="content" class="topic-main"><div class="wrap topic-grid has-side">
+<nav class="sidenav" aria-label="Chapters"><div class="sidenav-inner"><div class="side-title">Course chapters</div><ol class="side-chapters"><li><span class="n">01</span> <a href="01-build-the-task-list.html" data-chapter="01-build-the-task-list">Build the task list</a></li><li><span class="n">02</span> <a href="02-give-the-agent-one-tool.html" data-chapter="02-give-the-agent-one-tool">Give the agent one tool</a></li><li><span class="n">03</span> <a href="03-follow-one-tool-call.html" data-chapter="03-follow-one-tool-call">Follow one tool call</a></li><li><span class="n">04</span> <a href="04-connect-a-real-model.html" data-chapter="04-connect-a-real-model">Connect a real model</a></li><li><span class="n">05</span> <a href="05-let-it-change-the-list.html" data-chapter="05-let-it-change-the-list" aria-current="page">Let it change the list</a></li><li><span class="n">06</span> <span class="planned">Catch a false success · Planned</span></li></ol></div></nav>
+<article class="prose" data-chapter="05-let-it-change-the-list"><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Test-First Agents</a></nav>
+<div class="chapter-meta"><span>Chapter 5 of 6</span><span>about 45 minutes (estimate)</span></div>
+<h1>Let it change the list</h1><p>“Remove the train task.” Your list contains both “Book the train” and “Check train times”. Which one should go? In this chapter you’ll give the assistant two tools: one to add a title and one to remove it. Then you’ll test what happens when the user needs to be more specific.</p>
+<p>You’ll supply the assistant’s tool calls in a short script. The kernel will run the tools against the same in-memory list throughout the conversation. You can do the whole chapter without an Azure account.</p>
+<h2 id="pick-up-from-chapter-4">Pick up from chapter 4</h2>
+<p>If you already have chapter 4’s practice folder, open it in Bash. If you tried changing the code, use the original copy that passed 14 tests. To start fresh instead, run this block from a parent directory. You’ll need curl, uv, Python 3.12 and Bash (Linux, macOS or WSL). Choose an unused folder name.</p>
+<pre><code class="language-sh">(
+  set -e
+  mkdir edit-practice
+  cd edit-practice
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/f0e8eef05e77248aa3c07727352ce33346812d03/course/checkpoints/04
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py pyproject.toml uv.lock; do
+    curl -fsSLO &quot;$checkpoint/$file&quot;
+  done
+) &amp;&amp; cd edit-practice
+</code></pre>
+<p>From either starting point, run the baseline. The first install needs internet access to download the locked packages. The tests themselves run offline.</p>
+<pre><code class="language-sh">uv sync --locked --python 3.12 &amp;&amp;
+uv run --no-sync python -m unittest -v
+</code></pre>
+<p>Expect 14 passes. Keep the existing files. You’ll add three files alongside them.</p>
+<h2 id="decide-when-a-task-can-be-removed">Decide when a task can be removed</h2>
+<p>Use the full title as the selection. Ignore capitalisation and spaces at either end when comparing it. A unique full title removes that task. A partial match returns the matching titles, even when there’s only one. If several tasks have the same full title, the tool leaves them all in place. This little app has no permanent task IDs to distinguish identical titles.</p>
+<p>The task list already knows how to remove an item by its one-based position. The tool will look up that position itself, using the list as it stands when the request arrives. The user can reply with a title without having to remember whether it was item 1 or item 2.</p>
+<h2 id="write-the-tests-and-see-one-fail">Write the tests and see one fail</h2>
+<p>Create <strong>test_edit_tools.py</strong>. The tests call the functions by their registered names, just as the rest of the app will. Read the test with the two train tasks first. It checks the list immediately after the ambiguous request, then checks it again after the user chooses.</p>
+<pre><code class="language-python">import unittest
+
+from semantic_kernel import Kernel
+from semantic_kernel.functions import KernelArguments
+
+from edit_tools import register_edits
+from tasks import TaskList
+
+
+class EditTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tasks = TaskList()
+        self.kernel = Kernel()
+        register_edits(self.kernel, self.tasks)
+
+    async def call(self, name, **values):
+        result = await self.kernel.invoke(
+            plugin_name=&quot;Edits&quot;, function_name=name, arguments=KernelArguments(**values)
+        )
+        return result.value
+
+    def test_write_tools_are_registered(self):
+        self.assertIn(&quot;Edits&quot;, self.kernel.plugins)
+        self.assertEqual(set(self.kernel.plugins[&quot;Edits&quot;].functions), {&quot;AddTask&quot;, &quot;RemoveTask&quot;})
+
+    async def test_add_saves_the_title(self):
+        self.assertEqual(await self.call(&quot;AddTask&quot;, title=&quot;  Book the train  &quot;), &quot;Added: Book the train&quot;)
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Book the train&quot;])
+
+    async def test_ambiguous_then_clarified(self):
+        titles = [&quot;Book the train&quot;, &quot;Call Sam&quot;, &quot;Check train times&quot;]
+        for title in titles:
+            self.tasks.add(title)
+        answer = await self.call(&quot;RemoveTask&quot;, query=&quot;train&quot;)
+        self.assertEqual(answer, &quot;Which task? Give its full title:\nBook the train\nCheck train times&quot;)
+        self.assertEqual(self.tasks.list_tasks(), titles)
+        self.assertEqual(await self.call(&quot;RemoveTask&quot;, query=&quot; CHECK TRAIN TIMES &quot;), &quot;Removed: Check train times&quot;)
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Book the train&quot;, &quot;Call Sam&quot;])
+        self.tasks.add(&quot;  Pack the bags  &quot;)
+        await self.call(&quot;RemoveTask&quot;, query=&quot;Pack the bags&quot;)
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Book the train&quot;, &quot;Call Sam&quot;])
+
+    async def test_blank_inputs_leave_the_list_alone(self):
+        self.tasks.add(&quot;Call Sam&quot;)
+        self.assertEqual(await self.call(&quot;AddTask&quot;, title=&quot;  &quot;), &quot;Give the task a title.&quot;)
+        self.assertEqual(await self.call(&quot;RemoveTask&quot;, query=&quot; &quot;), &quot;Give me a title to look for.&quot;)
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Call Sam&quot;])
+
+    async def test_unknown_title(self):
+        self.tasks.add(&quot;Call Sam&quot;)
+        self.assertEqual(await self.call(&quot;RemoveTask&quot;, query=&quot;train&quot;), &quot;No matching task.&quot;)
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Call Sam&quot;])
+
+    async def test_duplicate_exact_title(self):
+        self.tasks.add(&quot;Book the train&quot;)
+        self.tasks.add(&quot;Book the train&quot;)
+        self.assertIn(&quot;can't tell them apart&quot;, await self.call(&quot;RemoveTask&quot;, query=&quot;Book the train&quot;))
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Book the train&quot;, &quot;Book the train&quot;])
+
+    async def test_single_partial_title_needs_confirmation(self):
+        self.tasks.add(&quot;Book the train&quot;)
+        self.assertEqual(await self.call(&quot;RemoveTask&quot;, query=&quot;train&quot;), &quot;Which task? Give its full title:\nBook the train&quot;)
+        self.assertEqual(self.tasks.list_tasks(), [&quot;Book the train&quot;])
+</code></pre>
+<p>Create <strong>edit_tools.py</strong> with this starting point. It gives the test a function to import. It leaves the kernel empty so you can see what happens before the tools are registered.</p>
+<pre><code class="language-python">def register_edits(kernel, tasks):
+    pass
+</code></pre>
+<pre><code class="language-sh">uv run --no-sync python -m unittest -v test_edit_tools.EditTests.test_write_tools_are_registered
+</code></pre>
+<p>Expect one failing test. The assertion looks for <code>Edits</code> in the kernel’s plugins and doesn't find it. If you see an import error, check that the two new files are in the same folder as <code>tasks.py</code> before you continue.</p>
+<h2 id="register-the-two-tools">Register the two tools</h2>
+<p>Replace <strong>edit_tools.py</strong> with this version. The constructor stores one <code>TaskList</code> for both functions to use. Using a new list for every call would lose the task you just added.</p>
+<pre><code class="language-python">from semantic_kernel.functions import kernel_function
+
+
+class EditTools:
+    def __init__(self, tasks):
+        self.tasks = tasks
+
+    @kernel_function(name=&quot;AddTask&quot;, description=&quot;Add one task by its title.&quot;)
+    def add_task(self, title: str) -&gt; str:
+        title = title.strip()
+        if not title:
+            return &quot;Give the task a title.&quot;
+        self.tasks.add(title)
+        return f&quot;Added: {title}&quot;
+
+    @kernel_function(name=&quot;RemoveTask&quot;, description=&quot;Remove one task by its full title. A partial title returns choices.&quot;)
+    def remove_task(self, query: str) -&gt; str:
+        query = query.strip().casefold()
+        if not query:
+            return &quot;Give me a title to look for.&quot;
+        titles = self.tasks.list_tasks()
+        exact = [i for i, title in enumerate(titles, 1) if title.strip().casefold() == query]
+        if len(exact) == 1:
+            removed = self.tasks.remove(exact[0])
+            return f&quot;Removed: {removed}&quot;
+        if exact:
+            return &quot;Several tasks have that exact title. I can't tell them apart.&quot;
+        choices = [title for title in titles if query in title.casefold()]
+        if not choices:
+            return &quot;No matching task.&quot;
+        return &quot;Which task? Give its full title:\n&quot; + &quot;\n&quot;.join(choices)
+
+
+def register_edits(kernel, tasks):
+    kernel.add_plugin(EditTools(tasks), plugin_name=&quot;Edits&quot;)
+</code></pre>
+<p>The exact-title check comes first. If “Book” and “Book tickets” are both saved, the full title “Book” selects the first task. If “Boo” is supplied, both titles come back as choices. Notice how only one branch calls <code>self.tasks.remove</code>. All the other branches return a message while the list stays as it was.</p>
+<p>The chapter 4 example still registers just its reading tool. The new <code>register_edits</code> function gives this exercise its own pair of tools. Run the whole suite to check both paths.</p>
+<pre><code class="language-sh">uv run --no-sync python -m unittest -v
+</code></pre>
+<p>Expect <strong>21 passes</strong>. If the ambiguous-removal test fails, look at the assertion on the saved list as well as the assertion on the answer. A tool can ask a perfectly good question after it has already removed the wrong task.</p>
+<h2 id="follow-a-change-through-the-conversation">Follow a change through the conversation</h2>
+<p>Create <strong>edit_demo.py</strong>. Each turn pairs a user message with the tool request you want to test. For “Remove the train task” the script supplies the search term <code>train</code>. When the user responds with a full title, the script passes that title to the same tool. There’s no language parser or live model in this exercise.</p>
+<pre><code class="language-python">import asyncio
+import json
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory, FunctionCallContent, FunctionResultContent
+
+from edit_tools import register_edits
+from tasks import TaskList
+
+
+async def exchange(kernel, history, question, call):
+    history.add_user_message(question)
+    history.add_assistant_message([call])
+    result = await kernel.invoke(
+        plugin_name=call.plugin_name,
+        function_name=call.function_name,
+        arguments=call.to_kernel_arguments(),
+    )
+    reply = FunctionResultContent.from_function_call_content_and_result(call, result)
+    history.add_message(reply.to_chat_message_content())
+    history.add_assistant_message(reply.result)
+    return reply.result
+
+
+async def main():
+    tasks = TaskList()
+    tasks.add(&quot;Book the train&quot;)
+    kernel = Kernel()
+    register_edits(kernel, tasks)
+    history = ChatHistory()
+    turns = [
+        (&quot;Add Check train times.&quot;, &quot;AddTask&quot;, {&quot;title&quot;: &quot;Check train times&quot;}),
+        (&quot;Remove the train task.&quot;, &quot;RemoveTask&quot;, {&quot;query&quot;: &quot;train&quot;}),
+        (&quot;Check train times.&quot;, &quot;RemoveTask&quot;, {&quot;query&quot;: &quot;Check train times&quot;}),
+    ]
+    for number, (question, name, arguments) in enumerate(turns, 1):
+        call = FunctionCallContent(id=f&quot;edit-{number}&quot;, name=f&quot;Edits-{name}&quot;, arguments=json.dumps(arguments))
+        answer = await exchange(kernel, history, question, call)
+        print(f&quot;User: {question}\nTool: {call.name} {call.arguments}\nAssistant: {answer}&quot;)
+        print(&quot;Saved:&quot;, tasks.list_tasks())
+
+
+if __name__ == &quot;__main__&quot;:
+    asyncio.run(main())
+</code></pre>
+<p><code>call.to_kernel_arguments()</code> turns the request’s JSON fields into the arguments passed to the function. The result goes back into the conversation under the original call ID. For this demo the assistant repeats the returned text. The <code>Saved</code> line takes a separate look at the list.</p>
+<p>Before running it, predict which two lines under <code>Saved</code> should be identical.</p>
+<pre><code class="language-sh">uv run --no-sync python edit_demo.py
+</code></pre>
+<pre><code class="language-text">User: Add Check train times.
+Tool: Edits-AddTask {&quot;title&quot;: &quot;Check train times&quot;}
+Assistant: Added: Check train times
+Saved: ['Book the train', 'Check train times']
+User: Remove the train task.
+Tool: Edits-RemoveTask {&quot;query&quot;: &quot;train&quot;}
+Assistant: Which task? Give its full title:
+Book the train
+Check train times
+Saved: ['Book the train', 'Check train times']
+User: Check train times.
+Tool: Edits-RemoveTask {&quot;query&quot;: &quot;Check train times&quot;}
+Assistant: Removed: Check train times
+Saved: ['Book the train']
+</code></pre>
+<p>The first two lists match. The add succeeded, and the ambiguous request left both titles in place. Only the third turn removed “Check train times”. The list lives in this Python process, so running the command again starts from “Book the train”.</p>
+<p>This check covers the query the tool actually receives. If a future model guesses a full title when the user only said “train”, the tool can’t tell it was a guess. An app that needs the user’s approval for every deletion would have to ask before it executes that call.</p>
+<h2 id="checkpoint-and-recovery">Checkpoint and recovery</h2>
+<p>Compare your three new files with the <a href="https://github.com/vishalkhondre/ai-todo-manager/tree/ef9ce7ee03a0b6ec937639281bd58e567c5b8cab/course/checkpoints/05">worked chapter 5 checkpoint</a>. To recover, start from a parent directory and use a new folder. This leaves your own edits in place.</p>
+<pre><code class="language-sh">(
+  set -e
+  mkdir edit-recovery
+  cd edit-recovery
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/ef9ce7ee03a0b6ec937639281bd58e567c5b8cab/course/checkpoints/05
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py scripted_turn.py test_scripted_turn.py live_turn.py test_live_turn.py pyproject.toml uv.lock edit_tools.py test_edit_tools.py edit_demo.py; do
+    curl -fsSLO &quot;$checkpoint/$file&quot;
+  done
+  uv sync --locked --python 3.12
+  uv run --no-sync python -m unittest -v
+  uv run --no-sync python edit_demo.py
+)
+</code></pre>
+<p>Expect 21 passes and the same three-turn conversation. The block returns you to the parent folder. Use <code>cd edit-recovery</code> to work in the recovered copy.</p>
+<h2 id="try-it">Try it</h2>
+<p>In your practice folder, copy <code>edit_demo.py</code> to <code>edit_fares.py</code>. In that copy replace every occurrence of <code>Check train times</code> with <code>Check train fares</code>. Run <code>uv run --no-sync python edit_fares.py</code>. Which line first contains the new title? Which turn removes it? You should see both titles after the second turn and only <code>Book the train</code> after the third. Keep the original checkpoint for chapter 6.</p>
+<p><strong>Next.</strong> What if the add tool replies “Done” but forgets to store anything? Chapter 6 will use the saved list to catch that mistake.</p>
+<p><a href="index.html#map">Back to the course map</a></p>
+<div class="complete"><button class="btn" type="button" id="mark-complete" aria-pressed="false" data-chapter="05-let-it-change-the-list"><span>Mark chapter as complete</span></button></div>
+<nav class="prevnext" aria-label="Chapter navigation"><a class="pn" href="04-connect-a-real-model.html"><span><small>Previous · Chapter 4</small>Connect a real model</span></a><a class="pn" href="index.html#map">Course map</a></nav></article>
+<aside class="onpage" aria-label="On this page"><div class="onpage-inner"><div class="onpage-title">On this page</div><ul><li><a href="#pick-up-from-chapter-4">Pick up from chapter 4</a></li><li><a href="#decide-when-a-task-can-be-removed">Decide when a task can be removed</a></li><li><a href="#write-the-tests-and-see-one-fail">Write the tests and see one fail</a></li><li><a href="#register-the-two-tools">Register the two tools</a></li><li><a href="#follow-a-change-through-the-conversation">Follow a change through the conversation</a></li><li><a href="#checkpoint-and-recovery">Checkpoint and recovery</a></li><li><a href="#try-it">Try it</a></li></ul></div></aside>
+</div></main>
+<footer class="footer"><div class="footer-inner"><p class="footer-small"><b>Build Your First AI Agent, Test-First</b> · Vishal Khondre</p>
+<label>Appearance <select id="appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></footer>
+<script src="assets/app.js"></script><script src="assets/course.js"></script></body></html>
