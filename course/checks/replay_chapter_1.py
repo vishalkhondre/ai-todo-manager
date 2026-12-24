@@ -68,6 +68,27 @@ def replay(root):
         shutil.copyfile(CHECKPOINT / name, recovered / name)
     verify(recovered, EXPECTED[-1])
 
+    # A practice copy can gain tests without changing the five-test checkpoint.
+    practice = root / "optional-exercise"
+    shutil.copytree(recovered, practice)
+    with (practice / "test_tasks.py").open("a") as tests:
+        tests.write("""
+    def test_duplicate_titles_have_separate_positions(self):
+        tasks = TaskList()
+        tasks.add("Read")
+        tasks.add("Read")
+        tasks.remove(2)
+        self.assertEqual(tasks.list_tasks(), ["Read"])
+
+    def test_cannot_remove_from_an_empty_list(self):
+        tasks = TaskList()
+        with self.assertRaises(IndexError):
+            tasks.remove(1)
+        self.assertEqual(tasks.list_tasks(), [])
+""")
+    verify(practice, (0, 7, "OK"))
+    verify(folder, EXPECTED[-1])
+
 
 if __name__ == "__main__":
     if sys.version_info[:2] != (3, 12):
