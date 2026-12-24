@@ -191,3 +191,5 @@ Add a test that stores the same title twice, removes number 2 and checks that on
 ## Next
 
 Keep `tasks.py` and `test_tasks.py` together. Chapter 2 can build on the same three operations. When another part of the program asks to remove a task, the list already knows how to handle the number.
+
+[Continue to chapter 2 · Give the agent one tool](02-give-the-agent-one-tool.md)
