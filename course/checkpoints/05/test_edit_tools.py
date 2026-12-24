@@ -36,6 +36,9 @@ class EditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.tasks.list_tasks(), titles)
         self.assertEqual(await self.call("RemoveTask", query=" CHECK TRAIN TIMES "), "Removed: Check train times")
         self.assertEqual(self.tasks.list_tasks(), ["Book the train", "Call Sam"])
+        self.tasks.add("  Pack the bags  ")
+        await self.call("RemoveTask", query="Pack the bags")
+        self.assertEqual(self.tasks.list_tasks(), ["Book the train", "Call Sam"])
 
     async def test_blank_inputs_leave_the_list_alone(self):
         self.tasks.add("Call Sam")

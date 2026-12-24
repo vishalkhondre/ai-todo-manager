@@ -19,7 +19,7 @@ class EditTools:
         if not query:
             return "Give me a title to look for."
         titles = self.tasks.list_tasks()
-        exact = [i for i, title in enumerate(titles, 1) if title.casefold() == query]
+        exact = [i for i, title in enumerate(titles, 1) if title.strip().casefold() == query]
         if len(exact) == 1:
             removed = self.tasks.remove(exact[0])
             return f"Removed: {removed}"
