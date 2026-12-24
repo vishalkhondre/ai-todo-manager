@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-course="ai-todo-manager" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Follow one tool call · Build Your First AI Agent, Test-First</title><meta name="description" content="Follow a scripted request through a real tool and back to the conversation.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/course.css">
+</head><body class="topic"><a class="skip" href="#content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="index.html"><img class="brand-mark" src="favicon.svg" width="20" height="20" alt="">Test-First Agents</a>
+<nav class="tabs" aria-label="Sections"><a href="index.html#map">Map</a><a href="index.html#chapters">Chapters</a><a href="https://github.com/vishalkhondre/ai-todo-manager/tree/course/reading">Code</a></nav></div></header>
+<main id="content" class="topic-main"><div class="wrap topic-grid has-side">
+<nav class="sidenav" aria-label="Chapters"><div class="sidenav-inner"><div class="side-title">Course chapters</div><ol class="side-chapters"><li><span class="n">01</span> <a href="01-build-the-task-list.html" data-chapter="01-build-the-task-list">Build the task list</a></li><li><span class="n">02</span> <a href="02-give-the-agent-one-tool.html" data-chapter="02-give-the-agent-one-tool">Give the agent one tool</a></li><li><span class="n">03</span> <a href="03-follow-one-tool-call.html" data-chapter="03-follow-one-tool-call" aria-current="page">Follow one tool call</a></li><li><span class="n">04</span> <span class="planned">Connect a real model · Planned</span></li><li><span class="n">05</span> <span class="planned">Let it change the list · Planned</span></li><li><span class="n">06</span> <span class="planned">Catch a false success · Planned</span></li></ol></div></nav>
+<article class="prose" data-chapter="03-follow-one-tool-call"><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Test-First Agents</a></nav>
+<div class="chapter-meta"><span>Chapter 3 of 6</span><span>about 35 minutes (estimate)</span></div>
+<h1>Follow one tool call</h1><p>Someone asks, “What is on my list?” In chapter 2 you chose the tool yourself. This time you’ll start with a scripted assistant request that names the tool. Your Python code must dispatch that request, put the tool’s answer in the conversation, and give the user a readable reply. You can see each step without a model account or an API key.</p>
+<h2 id="start-from-seven-passing-tests">Start from seven passing tests</h2>
+<p>Use Bash on Linux, macOS or Windows with WSL. You’ll need Python 3.12 and uv. A fresh install also needs curl and internet access for the checkpoint and packages.</p>
+<p><strong>Continuing from chapter 2?</strong> Open the folder containing your seven passing tests, <code>task_tools.py</code>, <code>pyproject.toml</code> and <code>uv.lock</code>. Keep your existing environment and skip the download block. If you kept alternative implementations, work in a copy first.</p>
+<p><strong>Joining here?</strong> Start in a parent directory where you can make a new folder. Run the whole block. It downloads the six files from the finished chapter 2 revision.</p>
+<pre><code class="language-sh">(
+  set -e
+  mkdir scripted-turn-practice
+  cd scripted-turn-practice
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/3fc19f202e1e31de238de36917c8fb64a9900ef4/course/checkpoints/02
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py pyproject.toml uv.lock; do
+    curl -fsSLO &quot;$checkpoint/$file&quot;
+  done
+) &amp;&amp; cd scripted-turn-practice
+</code></pre>
+<p>Continue only when all six files are present. If a download failed, keep the partial folder and choose a new folder name in all three places before retrying.</p>
+<p><strong>From either starting point</strong>, run the following in the practice folder. If you already have the chapter 2 environment, uv reuses its installed packages. This chapter adds no dependencies.</p>
+<pre><code class="language-sh">uv sync --locked --python 3.12 &amp;&amp;
+uv run --no-sync python -m unittest -v
+</code></pre>
+<p>Look for <code>Ran 7 tests</code> and <code>OK</code>. Keep using this folder.</p>
+<h2 id="what-belongs-in-the-conversation">What belongs in the conversation?</h2>
+<p>For one question, keep four messages in order.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>What the message carries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User</td>
+<td>The question about the task list</td>
+</tr>
+<tr>
+<td>Assistant</td>
+<td>A structured request naming <code>Tasks-ListTasks</code> with empty arguments and a call ID</td>
+</tr>
+<tr>
+<td>Tool</td>
+<td>The current list and the ID of the request it answers</td>
+</tr>
+<tr>
+<td>Assistant</td>
+<td>The answer the user reads, built from the tool’s returned text</td>
+</tr>
+</tbody>
+</table>
+<p>Semantic Kernel represents the request with <code>FunctionCallContent</code> and the reply with <code>FunctionResultContent</code>. The call ID belongs to the request. If the request says <code>request-42</code>, its reply must carry <code>request-42</code> too. The ID and the tool name serve different purposes. Several requests can all name the same tool.</p>
+<h2 id="write-the-tests-first">Write the tests first</h2>
+<p>Create <strong>test_scripted_turn.py</strong> in your practice folder. Leave the chapter 2 files as they are.</p>
+<pre><code class="language-python">import unittest
+from unittest.mock import patch
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory, FunctionCallContent, FunctionResultContent
+
+from scripted_turn import run_turn
+from task_tools import register_tools
+from tasks import TaskList
+
+
+class ScriptedTurnTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.kernel = Kernel()
+        self.tasks = TaskList()
+        register_tools(self.kernel, self.tasks)
+        self.call = FunctionCallContent(id=&quot;request-42&quot;, name=&quot;Tasks-ListTasks&quot;, arguments=&quot;{}&quot;)
+
+    async def test_call_runs_once(self):
+        with patch.object(Kernel, &quot;invoke&quot;, autospec=True, side_effect=Kernel.invoke) as invoke:
+            history = await run_turn(self.kernel, &quot;List my tasks&quot;, self.call)
+            invoke.assert_awaited_once()
+        self.assertIsInstance(history, ChatHistory)
+        self.assertEqual([m.role.value for m in history.messages], [&quot;user&quot;, &quot;assistant&quot;, &quot;tool&quot;, &quot;assistant&quot;])
+        self.assertEqual(history[0].content, &quot;List my tasks&quot;)
+        request = history[1].items[0]
+        reply = history[2].items[0]
+        self.assertIsInstance(request, FunctionCallContent)
+        self.assertEqual(request.arguments, &quot;{}&quot;)
+        self.assertIsInstance(reply, FunctionResultContent)
+        self.assertEqual((request.name, request.id), (&quot;Tasks-ListTasks&quot;, &quot;request-42&quot;))
+        self.assertEqual(reply.id, request.id)
+        self.assertEqual(reply.result, &quot;No tasks yet!&quot;)
+
+    async def test_answer_uses_current_tool_result(self):
+        for title in (&quot;Book the train&quot;, &quot;Collect the parcel&quot;):
+            self.tasks.add(title)
+            history = await run_turn(self.kernel, &quot;List my tasks&quot;, self.call)
+            expected = &quot;\n&quot;.join(f&quot;{i}. {t}&quot; for i, t in enumerate(self.tasks.list_tasks(), 1))
+            self.assertEqual(history[2].items[0].result, expected)
+            self.assertEqual(history[3].content, f&quot;Your tasks:\n{expected}&quot;)
+</code></pre>
+<p>The first test watches <code>Kernel.invoke</code>. The <code>patch.object</code> block counts awaits, and <code>side_effect=Kernel.invoke</code> forwards each call to the original implementation. The real registered tool still runs. Seeing one tool message alone wouldn’t catch a dispatch that ran twice and discarded the first result.</p>
+<p>The second test starts with one title, then adds another and asks again. The titles come from the test’s own list. A final answer copied from a canned transcript will fail when that list changes.</p>
+<h2 id="record-the-request-and-watch-the-test-fail">Record the request and watch the test fail</h2>
+<p>Create <strong>scripted_turn.py</strong> with this first version. It records the user and assistant messages and stops there.</p>
+<pre><code class="language-python">from semantic_kernel.contents import ChatHistory
+
+
+async def run_turn(kernel, question, call):
+    history = ChatHistory()
+    history.add_user_message(question)
+    history.add_assistant_message([call])
+    return history
+</code></pre>
+<pre><code class="language-sh">uv run --no-sync python -m unittest -v test_scripted_turn.ScriptedTurnTests.test_call_runs_once
+</code></pre>
+<p>Look for one failed test and the assertion that <code>invoke</code> was awaited zero times. Recording a request hasn’t executed the tool. If you get an import error, check both filenames and the chapter 2 environment before changing the implementation.</p>
+<h2 id="dispatch-once-and-record-the-answer">Dispatch once and record the answer</h2>
+<p>Replace the entire contents of <strong>scripted_turn.py</strong> with this version.</p>
+<pre><code class="language-python">import asyncio
+
+from semantic_kernel import Kernel
+from semantic_kernel.contents import ChatHistory, FunctionCallContent, FunctionResultContent
+
+from task_tools import register_tools
+from tasks import TaskList
+
+
+async def run_turn(kernel, question, call):
+    history = ChatHistory()
+    history.add_user_message(question)
+    history.add_assistant_message([call])
+
+    result = await kernel.invoke(
+        plugin_name=call.plugin_name,
+        function_name=call.function_name,
+        arguments=call.to_kernel_arguments(),
+    )
+    reply = FunctionResultContent.from_function_call_content_and_result(call, result)
+    history.add_message(reply.to_chat_message_content())
+    history.add_assistant_message(f&quot;Your tasks:\n{reply.result}&quot;)
+    return history
+
+
+async def main():
+    tasks = TaskList()
+    tasks.add(&quot;Collect the parcel&quot;)
+    kernel = Kernel()
+    register_tools(kernel, tasks)
+    call = FunctionCallContent(id=&quot;list-1&quot;, name=&quot;Tasks-ListTasks&quot;, arguments=&quot;{}&quot;)
+    history = await run_turn(kernel, &quot;What is on my list?&quot;, call)
+    for message in history.messages:
+        item = message.items[0]
+        if isinstance(item, FunctionCallContent):
+            print(f&quot;assistant requests {item.name} {item.arguments} [{item.id}]&quot;)
+        elif isinstance(item, FunctionResultContent):
+            print(f&quot;tool replies [{item.id}]: {item.result}&quot;)
+        else:
+            print(f&quot;{message.role.value}: {message.content}&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    asyncio.run(main())
+</code></pre>
+<p><code>run_turn</code> reads the plugin name, function name and arguments from the request. <code>await kernel.invoke(...)</code> runs the registered tool. The SDK’s result constructor takes that same request and its real result, so the tool message keeps the original ID. Only then does the script construct the assistant’s final message from <code>reply.result</code>.</p>
+<p>The sample supplies the assistant’s request and formats its closing sentence in Python. No model has interpreted the question. Chapter 4 will introduce a real model. Each call to <code>run_turn</code> here starts a fresh history for one question.</p>
+<pre><code class="language-sh">uv run --no-sync python -m unittest -v
+</code></pre>
+<p>Expect <strong>nine passing tests</strong>. Now inspect one conversation.</p>
+<pre><code class="language-sh">uv run --no-sync python scripted_turn.py
+</code></pre>
+<pre><code class="language-text">user: What is on my list?
+assistant requests Tasks-ListTasks {} [list-1]
+tool replies [list-1]: 1. Collect the parcel
+assistant: Your tasks:
+1. Collect the parcel
+</code></pre>
+<p>The matching brackets show which call the tool answered. The final two lines are one assistant message whose content contains a newline. Four messages produced five printed lines.</p>
+<h2 id="checkpoint-and-recovery">Checkpoint and recovery</h2>
+<p>Compare your two new Python files with the <a href="https://github.com/vishalkhondre/ai-todo-manager/tree/fb0fd0567584a04e52ae2a2410b0c45117b21d3d/course/checkpoints/03">chapter 3 checkpoint</a>. If you want a working copy, start in a parent directory and use a new folder. Keep your original work available for comparison.</p>
+<pre><code class="language-sh">(
+  set -e
+  mkdir scripted-turn-recovery
+  cd scripted-turn-recovery
+  checkpoint=https://raw.githubusercontent.com/vishalkhondre/ai-todo-manager/fb0fd0567584a04e52ae2a2410b0c45117b21d3d/course/checkpoints/03
+  for file in tasks.py test_tasks.py task_tools.py test_task_tools.py pyproject.toml uv.lock scripted_turn.py test_scripted_turn.py; do
+    curl -fsSLO &quot;$checkpoint/$file&quot;
+  done
+  uv sync --locked --python 3.12
+  uv run --no-sync python -m unittest -v
+)
+</code></pre>
+<p>Expect nine passes. When the block finishes, your shell is back in the parent directory. Use <code>cd scripted-turn-recovery</code> if you want to continue from the recovered copy.</p>
+<h2 id="try-it">Try it</h2>
+<p>In a separate copy of the practice folder, change <code>id="list-1"</code> in <code>main</code> to <code>id="list-2"</code> and replace “Collect the parcel” with a task of your own. Run the script again. Both bracketed IDs should change together. Both the tool output and the final message should show your title. Return to the original nine-test folder before starting the next chapter.</p>
+<p><strong>Next.</strong> Chapter 4 will connect a real model. Keep this offline trace as a reference for what should happen after a model requests a tool.</p>
+<p><a href="index.html#map">Back to the course map</a></p>
+<div class="complete"><button class="btn" type="button" id="mark-complete" aria-pressed="false" data-chapter="03-follow-one-tool-call"><span>Mark chapter as complete</span></button></div>
+<nav class="prevnext" aria-label="Chapter navigation"><a class="pn" href="02-give-the-agent-one-tool.html"><span><small>Previous · Chapter 2</small>Give the agent one tool</span></a><a class="pn" href="index.html#map">Course map</a></nav></article>
+<aside class="onpage" aria-label="On this page"><div class="onpage-inner"><div class="onpage-title">On this page</div><ul><li><a href="#start-from-seven-passing-tests">Start from seven passing tests</a></li><li><a href="#what-belongs-in-the-conversation">What belongs in the conversation?</a></li><li><a href="#write-the-tests-first">Write the tests first</a></li><li><a href="#record-the-request-and-watch-the-test-fail">Record the request and watch the test fail</a></li><li><a href="#dispatch-once-and-record-the-answer">Dispatch once and record the answer</a></li><li><a href="#checkpoint-and-recovery">Checkpoint and recovery</a></li><li><a href="#try-it">Try it</a></li></ul></div></aside>
+</div></main>
+<footer class="footer"><div class="footer-inner"><p class="footer-small"><b>Build Your First AI Agent, Test-First</b> · Vishal Khondre</p>
+<label>Appearance <select id="appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></footer>
+<script src="assets/app.js"></script><script src="assets/course.js"></script></body></html>
