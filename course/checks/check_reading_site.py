@@ -1,0 +1,81 @@
+"""Check rendered chapter sources and interactions. Requires Playwright and Chromium."""
+import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import re
+import shutil
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+COURSE = Path(__file__).resolve().parents[1]
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check(site):
+    chapters = sorted((COURSE / "chapters").glob("*.md"))
+    assert len(chapters) >= 2
+    for chapter in chapters:
+        assert (site / chapter.with_suffix(".html").name).is_file()
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(site))) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"))
+                context = browser.new_context(reduced_motion="reduce", color_scheme="light")
+                page = context.new_page()
+                errors = []
+                base = f"http://127.0.0.1:{server.server_port}/"
+                context.route("https://**/*", lambda r: r.abort())
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.on("response", lambda r: errors.append(r.url) if r.url.startswith(base) and r.status >= 400 else None)
+                for width in (320, 390, 1280):
+                    page.set_viewport_size(dict(width=width, height=850))
+                    for source in [None, *chapters]:
+                        path = source.with_suffix(".html").name if source else "index.html"
+                        page.goto(base + path)
+                        expect(page.get_by_role("heading", level=1)).to_have_count(1)
+                        expect(page.get_by_role("main")).to_have_count(1)
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (path, width)
+                        if source:
+                            original = re.findall(r"^```[^\n]*\n(.*?)^```$", source.read_text(), re.M | re.S)
+                            rendered = page.locator("pre code").all_text_contents()
+                            assert [s.rstrip("\n") for s in rendered] == [s.rstrip("\n") for s in original], path
+                        else:
+                            for chapter in chapters:
+                                assert page.locator(f'a[href="{chapter.with_suffix(".html").name}"]').count()
+                    print(f"Checked homepage, {len(chapters)} chapters and all code blocks at {width}px")
+                first, second = [s.with_suffix(".html").name for s in chapters[:2]]
+                page.goto(base + first)
+                page.locator("#appearance").select_option("dark")
+                mark = page.locator("#mark-complete")
+                mark.focus()
+                page.keyboard.press("Space")
+                expect(mark).to_have_attribute("aria-pressed", "true")
+                page.locator(f'a[href="{second}"]:visible').last.click()
+                expect(page).to_have_url(base + second)
+                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                expect(mark).to_have_attribute("aria-pressed", "false")
+                page.goto(base + "index.html")
+                expect(page.locator("#done-count")).to_have_text("1")
+                page.goto(base + first)
+                expect(mark).to_have_attribute("aria-pressed", "true")
+                page.locator("#appearance").select_option("light")
+                page.reload()
+                expect(page.locator("html")).to_have_attribute("data-theme", "light")
+                assert not errors, errors
+                browser.close()
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("site", type=Path)
+    check(parser.parse_args().site.resolve())
